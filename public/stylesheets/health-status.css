@@ -22,9 +22,11 @@ h1 { margin: 0; font-size: 30px; letter-spacing: -1px; }
 .cards small { color: #8a97aa; font-size: 11px; }
 .healthy-card strong { color: #15936d; }
 .error-card strong { color: #d65160; }
-.error-card[aria-disabled="false"] { cursor: pointer; }
-.error-card[aria-disabled="false"]:hover { background: #fff7f8; border-color: #f1c8cc; }
-.error-card:focus-visible { outline: 2px solid #d65160; outline-offset: 3px; }
+.cards article[role="button"] { cursor: pointer; }
+.cards article[role="button"]:hover { background: #f8fafc; border-color: #b9c9dc; }
+.cards article[role="button"]:focus-visible { outline: 2px solid #488079; outline-offset: 3px; }
+.cards .error-card:hover { background: #fff7f8; border-color: #f1c8cc; }
+.cards .error-card:focus-visible { outline: 2px solid #d65160; outline-offset: 3px; }
 .services { background: white; border: 1px solid #e1e7ef; border-radius: 12px; overflow: hidden; }
 .section-title { display: flex; align-items: center; justify-content: space-between; padding: 22px 24px 12px; gap: 16px; }
 h2 { font-size: 16px; margin: 0; }

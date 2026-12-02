@@ -415,8 +415,8 @@ test('homepage, API, static files and errors forbid indexing without affecting a
   }
 }));
 
-test('dashboard auto-updates and filters errors by click and keyboard', async () => {
-  const ids = ['error-card', 'search', 'type-filter', 'status-filter', 'services', 'empty',
+test('dashboard auto-updates and all cards filter statuses by click and keyboard', async () => {
+  const ids = ['total-card', 'healthy-card', 'pending-card', 'error-card', 'search', 'type-filter', 'status-filter', 'services', 'empty',
     'total', 'healthy', 'errors', 'pending', 'progress', 'completed', 'next', 'notice'];
   const elements = new Map(ids.map(id => [id, {
     value: '', listeners: {}, attributes: {},
@@ -445,7 +445,7 @@ test('dashboard auto-updates and filters errors by click and keyboard', async ()
       requests++;
       return { ok: true, json: async () => ({
         urls, total: urls.length, healthyCount: urls.filter(item => item.status === 'healthy').length,
-        errorCount: urls.filter(item => item.status === 'error').length, pendingCount: 0,
+        errorCount: urls.filter(item => item.status === 'error').length, pendingCount: urls.filter(item => item.status === 'pending').length,
         checking: false, state: 'healthy',
       }) };
     },
@@ -460,35 +460,46 @@ test('dashboard auto-updates and filters errors by click and keyboard', async ()
   assert.equal(elements.get('notice').className, 'notice healthy');
   await interval.fn();
   assert.equal(requests, 2);
-  const card = elements.get('error-card');
-  assert.equal(card.attributes['aria-disabled'], 'true');
-  card.listeners.click();
+  elements.get('error-card').listeners.click();
+  assert.equal(elements.get('status-filter').value, 'error');
+  assert.equal(elements.get('services').children.length, 0);
+  elements.get('total-card').listeners.click();
   assert.equal(elements.get('status-filter').value, '');
   urls = [
     { name: 'Failed service', host: 'https://failed.example/', status: 'error' },
     { name: 'Healthy service', host: 'https://healthy.example/', status: 'healthy' },
+    { name: 'Pending service', host: 'https://pending.example/', status: 'pending' },
   ];
   await interval.fn();
-  assert.equal(card.attributes['aria-disabled'], 'false');
-  assert.equal(card.tabIndex, 0);
-  assert.equal(elements.get('services').children.length, 2);
-  card.listeners.click();
-  assert.equal(elements.get('status-filter').value, 'error');
-  assert.equal(elements.get('status-filter').focused, true);
-  assert.equal(elements.get('services').children.length, 1);
-  assert.equal(elements.get('services').children[0].children[0].children[0].textContent, 'Failed service');
-  for (const key of ['Enter', ' ']) {
-    elements.get('status-filter').value = '';
-    let prevented = false;
-    card.listeners.keydown({ key, preventDefault() { prevented = true; } });
-    assert.equal(prevented, true);
-    assert.equal(elements.get('status-filter').value, 'error');
-    assert.equal(elements.get('services').children.length, 1);
+  const cases = [
+    ['error-card', 'error', 'Failed service'],
+    ['healthy-card', 'healthy', 'Healthy service'],
+    ['pending-card', 'pending', 'Pending service'],
+    ['total-card', '', 'Failed service'],
+  ];
+  for (const [id, state, name] of cases) {
+    const card = elements.get(id);
+    for (const key of [null, 'Enter', ' ']) {
+      elements.get('status-filter').value = 'other';
+      if (key === null) card.listeners.click();
+      else {
+        let prevented = false;
+        card.listeners.keydown({ key, preventDefault() { prevented = true; } });
+        assert.equal(prevented, true);
+      }
+      assert.equal(elements.get('status-filter').value, state);
+      assert.equal(elements.get('status-filter').focused, true);
+      assert.equal(elements.get('services').children.length, state ? 1 : 3);
+      assert.equal(elements.get('services').children[0].children[0].children[0].textContent, name);
+    }
   }
   urls = [];
   await interval.fn();
-  assert.equal(card.attributes['aria-disabled'], 'true');
-  assert.equal(card.tabIndex, -1);
+  for (const [id, state] of cases) {
+    elements.get(id).listeners.click();
+    assert.equal(elements.get('status-filter').value, state);
+    assert.equal(elements.get('services').children.length, 0);
+  }
 });
 
 (async () => {

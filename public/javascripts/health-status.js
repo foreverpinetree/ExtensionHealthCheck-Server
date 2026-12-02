@@ -54,6 +54,8 @@
     element('total').textContent = data.total;
     element('healthy').textContent = data.healthyCount;
     element('errors').textContent = data.errorCount;
+    element('error-card').setAttribute('aria-disabled', String(data.errorCount === 0));
+    element('error-card').tabIndex = data.errorCount > 0 ? 0 : -1;
     element('pending').textContent = data.pendingCount;
     element('progress').textContent = data.checking ? '巡检进行中，结果将逐项更新' : '巡检已完成';
     element('completed').textContent = '上次完成：' + formatTime(data.lastCompletedAt);
@@ -90,6 +92,19 @@
       refreshing = false;
     }
   }
+  function showErrors() {
+    if (!status || !status.errorCount) return;
+    element('status-filter').value = 'error';
+    renderRows();
+    element('status-filter').focus();
+  }
+  element('error-card').addEventListener('click', showErrors);
+  element('error-card').addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      showErrors();
+    }
+  });
   ['search', 'type-filter', 'status-filter'].forEach(id => element(id).addEventListener('input', renderRows));
   refresh();
   window.setInterval(refresh, 30000);

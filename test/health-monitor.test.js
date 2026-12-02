@@ -147,6 +147,7 @@ test('retry once, delay every subsequent request, persist results and expose err
   assert.equal(result.urls[0].attempts, 2);
   assert.equal(result.urls[1].attempts, 2);
   assert.equal(result.urls[1].statusCode, 503);
+  assert.deepEqual(result.errorItems, [result.urls[1]]);
   assert.equal(result.state, 'error');
   assert.deepEqual(waits, [2000, 2000, 2000]);
   assert.deepEqual(calls, ['https://one.example/', 'https://one.example/', 'https://two.example/', 'https://two.example/']);
@@ -377,6 +378,7 @@ test('homepage, API, static files and errors forbid indexing without affecting a
     assert.equal(response.headers['cache-control'], 'no-store');
     assert.equal(response.headers['x-robots-tag'], robotsPolicy);
     assert.equal(JSON.parse(response.body).hasErrors, false);
+    assert.deepEqual(JSON.parse(response.body).errorItems, []);
     const page = await get('/');
     assert.equal(page.code, 200);
     assert.equal(page.headers['cache-control'], 'no-store');
@@ -413,14 +415,20 @@ test('homepage, API, static files and errors forbid indexing without affecting a
   }
 }));
 
-test('dashboard loads and auto-updates without a manual refresh element', async () => {
-  const ids = ['search', 'type-filter', 'status-filter', 'services', 'empty',
+test('dashboard auto-updates and filters errors by click and keyboard', async () => {
+  const ids = ['error-card', 'search', 'type-filter', 'status-filter', 'services', 'empty',
     'total', 'healthy', 'errors', 'pending', 'progress', 'completed', 'next', 'notice'];
   const elements = new Map(ids.map(id => [id, {
-    value: '', addEventListener() {}, replaceChildren() {},
+    value: '', listeners: {}, attributes: {},
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    focus() { this.focused = true; },
+    replaceChildren(fragment) { this.children = fragment.children; },
   }]));
   let requests = 0;
   let interval;
+  let urls = [];
+  const makeNode = () => ({ children: [], appendChild(child) { this.children.push(child); } });
   const source = await fs.readFile(path.join(__dirname, '..', 'public', 'javascripts', 'health-status.js'), 'utf8');
   vm.runInNewContext(source, {
     AbortController,
@@ -429,13 +437,15 @@ test('dashboard loads and auto-updates without a manual refresh element', async 
         assert.ok(elements.has(id), 'Unexpected DOM lookup: ' + id);
         return elements.get(id);
       },
-      createDocumentFragment: () => ({}),
+      createDocumentFragment: makeNode,
+      createElement: makeNode,
     },
     fetch: async url => {
       assert.equal(url, '/api/status');
       requests++;
       return { ok: true, json: async () => ({
-        urls: [], total: 0, healthyCount: 0, errorCount: 0, pendingCount: 0,
+        urls, total: urls.length, healthyCount: urls.filter(item => item.status === 'healthy').length,
+        errorCount: urls.filter(item => item.status === 'error').length, pendingCount: 0,
         checking: false, state: 'healthy',
       }) };
     },
@@ -450,6 +460,35 @@ test('dashboard loads and auto-updates without a manual refresh element', async 
   assert.equal(elements.get('notice').className, 'notice healthy');
   await interval.fn();
   assert.equal(requests, 2);
+  const card = elements.get('error-card');
+  assert.equal(card.attributes['aria-disabled'], 'true');
+  card.listeners.click();
+  assert.equal(elements.get('status-filter').value, '');
+  urls = [
+    { name: 'Failed service', host: 'https://failed.example/', status: 'error' },
+    { name: 'Healthy service', host: 'https://healthy.example/', status: 'healthy' },
+  ];
+  await interval.fn();
+  assert.equal(card.attributes['aria-disabled'], 'false');
+  assert.equal(card.tabIndex, 0);
+  assert.equal(elements.get('services').children.length, 2);
+  card.listeners.click();
+  assert.equal(elements.get('status-filter').value, 'error');
+  assert.equal(elements.get('status-filter').focused, true);
+  assert.equal(elements.get('services').children.length, 1);
+  assert.equal(elements.get('services').children[0].children[0].children[0].textContent, 'Failed service');
+  for (const key of ['Enter', ' ']) {
+    elements.get('status-filter').value = '';
+    let prevented = false;
+    card.listeners.keydown({ key, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(elements.get('status-filter').value, 'error');
+    assert.equal(elements.get('services').children.length, 1);
+  }
+  urls = [];
+  await interval.fn();
+  assert.equal(card.attributes['aria-disabled'], 'true');
+  assert.equal(card.tabIndex, -1);
 });
 
 (async () => {

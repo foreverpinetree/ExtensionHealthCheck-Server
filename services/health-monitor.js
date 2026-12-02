@@ -130,7 +130,8 @@ function createHealthMonitor(options = {}) {
         statusCode: null, error: null, finalUrl: null,
       }),
     }));
-    const errorCount = rows.filter(entry => entry.status === 'error').length;
+    const errorItems = rows.filter(entry => entry.status === 'error');
+    const errorCount = errorItems.length;
     const healthyCount = rows.filter(entry => entry.status === 'healthy').length;
     const pendingCount = rows.length - errorCount - healthyCount;
     const stale = !lastCompletedAt || Date.now() - Date.parse(lastCompletedAt) > intervalMs * 2;
@@ -140,7 +141,7 @@ function createHealthMonitor(options = {}) {
       hasErrors: errorCount > 0,
       total: rows.length, errorCount, healthyCount, pendingCount,
       checking: activeRun !== null, stale, monitorError, configurationError,
-      lastStartedAt, lastCompletedAt, nextCheckAt, intervalMs, urls: rows,
+      lastStartedAt, lastCompletedAt, nextCheckAt, intervalMs, urls: rows, errorItems,
     };
   }
 
